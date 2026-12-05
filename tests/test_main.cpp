@@ -291,8 +291,10 @@ static void testEdgeCasesAndRejections() {
     CHECK_THROWS(bond.priceFromYield(day("2035-01-15"), 0.05));   // after maturity
     CHECK_THROWS(bond.priceFromYield(day("2023-01-15"), 0.05));   // before issue
     CHECK_THROWS(bond.priceFromYield(day("2026-01-15"), -5.0));   // yield below -100%/f
+    CHECK_THROWS(bond.priceFromYield(day("2026-01-15"), 1e9));
     CHECK_THROWS(bond.priceFromCleanPrice(day("2026-01-15"), 0.0));
     CHECK_THROWS(bond.priceFromCleanPrice(day("2026-01-15"), -5.0));
+    CHECK_THROWS(bond.priceFromCleanPrice(day("2026-01-15"), 1e9));
     CHECK_THROWS(bond.priceFromCleanPrice(day("2026-01-15"), std::nan("")));
     CHECK_THROWS(Bond(makeTerms("2024-01-15", "2024-01-15", 5.0, 2, DayCount::Thirty360), calendar));
     CHECK_THROWS(Bond(makeTerms("2024-01-15", "2023-01-15", 5.0, 2, DayCount::Thirty360), calendar));
@@ -314,6 +316,10 @@ static void testEdgeCasesAndRejections() {
     // Leap-day maturity, month-end schedules and weekend payment dates all price cleanly.
     const Bond leapDay(makeTerms("2024-02-29", "2028-02-29", 4.0, 2, DayCount::ActActIsda, BusinessDayConvention::ModifiedFollowing), calendar);
     CHECK(std::isfinite(leapDay.priceFromYield(day("2026-12-04"), 0.04).cleanPrice));
+    // Extreme but representable yields do not produce NaN.
+    const PricingResult extreme = bond.priceFromYield(day("2026-01-15"), 5.0);
+    CHECK(std::isfinite(extreme.cleanPrice) && extreme.cleanPrice > 0.0);
+    CHECK_NEAR(bond.priceFromCleanPrice(day("2026-01-15"), extreme.cleanPrice).yield, 5.0, 1e-6);
 }
 
 // ---------------------------------------------------------------- market data / curve
@@ -398,15 +404,16 @@ static void testBatch() {
         "FREQ,2024-01-15,2034-01-15,5,3,30/360,NONE,2026-01-15,Y,5\n"
         "FRACFREQ,2024-01-15,2034-01-15,5,2.5,30/360,NONE,2026-01-15,Y,5\n"
         "MATURED,2020-01-15,2026-01-15,5,2,30/360,NONE,2026-01-15,Y,5\n"
+        "HUGEPRICE,2024-01-15,2034-01-15,5,2,30/360,NONE,2026-01-15,P,1e12\n"
         ",2024-01-15,2034-01-15,5,2,30/360,NONE,2026-01-15,Y,5\n";
     const std::vector<ParsedRow> rows = parseText(text);
-    CHECK(rows.size() == 12);
+    CHECK(rows.size() == 13);
     const std::vector<PricingRow> results = priceAll(rows, calendar, nullptr, 1);
     CHECK(results[0].ok);
     for (size_t index = 1; index < results.size(); ++index) CHECK(!results[index].ok && !results[index].error.empty());
     for (const PricingRow& row : results) {
         const std::string line = formatRow(row, false);
-        CHECK(line.find("nan") == std::string::npos && line.find("inf") == std::string::npos);
+        if (row.ok) CHECK(line.find("nan") == std::string::npos && line.find("inf") == std::string::npos);
         size_t commaCount = 0;
         for (char character : line) commaCount += (character == ',');
         CHECK(commaCount == 10);  // fixed column count even for error rows

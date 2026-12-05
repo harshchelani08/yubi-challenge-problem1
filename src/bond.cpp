@@ -8,6 +8,8 @@ namespace ypx {
 
 namespace {
 const double kRedemptionPer100 = 100.0;
+const double kLowestAnnualYield = -0.5;    // supported annual yield range: [-50%, +1000%]
+const double kHighestAnnualYield = 10.0;
 }  // namespace
 
 Bond::Bond(const BondTerms& terms, const Calendar& calendar)
@@ -73,31 +75,36 @@ double Bond::solvePeriodicYield(const SettlementView& view, double targetDirtyPr
     if (!(targetDirtyPrice > 0.0) || !std::isfinite(targetDirtyPrice))
         throw std::invalid_argument("price must be positive and finite");
 
-    double lowBound = -0.95 / view.compoundingFrequency;
-    double highBound = 20.0 / view.compoundingFrequency;
+    double lowBound = kLowestAnnualYield / view.compoundingFrequency;
+    double highBound = kHighestAnnualYield / view.compoundingFrequency;
+    // Price is strictly decreasing in yield, so the bracket test is exact.
     if (targetDirtyPrice > dirtyPriceAt(view, lowBound) || targetDirtyPrice < dirtyPriceAt(view, highBound))
         throw std::invalid_argument("price outside solvable yield range");
 
-    double candidate = 0.05 / view.compoundingFrequency;
+    // Safeguarded Newton on ln(price): ln P is close to linear in ln(1+x), so convergence is fast
+    // even for 30-year monthly bonds (Newton on raw price crawls there: ~1/t progress per step).
+    const double logTarget = std::log(targetDirtyPrice);
+    double candidate = std::min(highBound, std::max(lowBound, 0.05 / view.compoundingFrequency));
     for (int iteration = 0; iteration < 200; ++iteration) {
         const double logGrowth = std::log1p(candidate);
         double presentValue = 0.0;
-        double slope = 0.0;
+        double slope = 0.0;  // d(price)/d(periodic yield)
         for (const Flow& flow : view.flows) {
             const double discounted = flow.amount * std::exp(-flow.periodsFromSettlement * logGrowth);
             presentValue += discounted;
             slope -= flow.periodsFromSettlement * discounted / (1.0 + candidate);
         }
-        const double error = presentValue - targetDirtyPrice;
-        if (std::fabs(error) <= 1e-12) return candidate;
-        if (error > 0.0) lowBound = candidate; else highBound = candidate;
+        const double logError = std::log(presentValue) - logTarget;
+        if (std::fabs(logError) <= 1e-15) return candidate;
+        if (logError > 0.0) lowBound = candidate; else highBound = candidate;
 
-        double next = candidate - error / slope;
-        if (!(next > lowBound && next < highBound) || !std::isfinite(next)) next = 0.5 * (lowBound + highBound);
-        if (next == candidate || highBound - lowBound < 1e-15) return next;
+        double next = candidate - logError * presentValue / slope;
+        const bool outsideBracket = !(next > lowBound && next < highBound) || !std::isfinite(next);
+        if (outsideBracket) next = 0.5 * (lowBound + highBound);  // bisection fallback keeps the bracket valid
+        if (next == candidate || highBound - lowBound < 1e-17) return next;
         candidate = next;
     }
-    return candidate;
+    throw std::runtime_error("yield solver failed to converge");
 }
 
 PricingResult Bond::analyticsAt(const SettlementView& view, double periodicYield) {
@@ -128,7 +135,8 @@ double Bond::accruedInterest(Date settlement) const { return buildView(settlemen
 PricingResult Bond::priceFromYield(Date settlement, double yield) const {
     const SettlementView view = buildView(settlement);
     const double periodicYield = yield / view.compoundingFrequency;
-    if (!(periodicYield > -1.0) || !std::isfinite(yield))\n        throw std::invalid_argument("yield outside supported range");
+    if (!(yield >= kLowestAnnualYield && yield <= kHighestAnnualYield))
+        throw std::invalid_argument("yield outside supported range");
     return analyticsAt(view, periodicYield);
 }
 
