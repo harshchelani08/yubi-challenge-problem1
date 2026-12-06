@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bond Pricing Workbench</title>
+<style>
+ body{font:15px system-ui,sans-serif;margin:2rem auto;max-width:1000px;padding:0 1rem;color:#1b1f24}
+ h1{font-size:1.3rem} form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.6rem}
+ label{display:flex;flex-direction:column;font-size:.8rem;gap:.2rem} input,select,button{padding:.45rem;font:inherit}
+ button{grid-column:1/-1;background:#1b3a5c;color:#fff;border:0;border-radius:4px;cursor:pointer}
+ table{border-collapse:collapse;margin-top:1.2rem;width:100%} td,th{border-bottom:1px solid #ddd;padding:.35rem;text-align:right}
+ th:first-child,td:first-child{text-align:left} .err{color:#b00020;margin-top:1rem}
+ @media(prefers-color-scheme:dark){body{background:#12151a;color:#e6e6e6} td,th{border-color:#333}}
+</style></head><body>
+<h1>Bond Pricing Workbench</h1>
+<form id="f">
+ <label>Issue<input name="issue" value="2023-03-15"></label>
+ <label>Maturity<input name="maturity" value="2033-03-15"></label>
+ <label>Coupon %<input name="coupon_pct" value="7.10"></label>
+ <label>Frequency<select name="frequency"><option>2</option><option>1</option><option>4</option><option>12</option><option value="0">0 (zero)</option></select></label>
+ <label>Day count<select name="day_count"><option>30/360</option><option>30E/360</option><option>ACT/360</option><option>ACT/365F</option><option>ACT/ACT</option><option>ACT/ACT-ICMA</option></select></label>
+ <label>Business day<select name="bdc"><option>MODFOLLOWING</option><option>FOLLOWING</option><option>PRECEDING</option><option>NONE</option></select></label>
+ <label>Settlement<input name="settlement" value="2026-12-04"></label>
+ <label>Input is<select name="mode"><option value="Y">Yield % → price</option><option value="P">Clean price → yield</option></select></label>
+ <label>Value<input name="value" value="6.90"></label>
+ <button>Price</button>
+</form>
+<div id="out"></div>
+<script>
+document.getElementById('f').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const row = Object.fromEntries(new FormData(event.target)); row.id = 'UI';
+  const out = document.getElementById('out');
+  try {
+    const reply = await fetch('/api/price', {method:'POST', body: JSON.stringify({rows:[row]})});
+    const {results, error} = await reply.json();
+    if (error) throw new Error(error);
+    const r = results[0];
+    if (!r.status.startsWith('OK')) { out.innerHTML = '<p class="err"></p>'; out.firstChild.textContent = r.status; return; }
+    const keys = Object.keys(r).filter(k => k !== 'id' && k !== 'status');
+    out.innerHTML = '<table><tr>' + keys.map(k => `<th>${k}</th>`).join('') + '</tr><tr>' + keys.map(k => `<td>${Number(r[k]).toFixed(4)}</td>`).join('') + '</tr></table>';
+  } catch (problem) { out.innerHTML = '<p class="err"></p>'; out.firstChild.textContent = problem.message; }
+});
+</script></body></html>
