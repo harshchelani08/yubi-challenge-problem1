@@ -1,8 +1,9 @@
-Problem 1 – High-Precision Bond Pricing Engine
+# Problem 1 – High-Precision Bond Pricing Engine
+
 Candidate Name: Harsh Chelani
 Institution & Roll Identifier: Vellore Institute of Technology, Bhopal | 23BCE10828
 GitHub Repository Link: (https://github.com/harshchelani08/yubi-challenge)
-Target Commit Hash: <SHA>
+Target Commit Hash: 8f85d74a8b551a2f6f63533b7b4e68df502476ed
 
 1. Problem Definition
 Price fixed-rate bonds deterministically and at high throughput from term-sheet conventions (day counts, schedules, business-day rules), market data (discount curve) and quotes (yield or price), returning risk measures and a demand-elasticity view for quoting.
