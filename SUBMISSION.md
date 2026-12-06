@@ -1,8 +1,8 @@
 # Problem 1 – High-Precision Bond Pricing Engine
-**Candidate Name:** Harsh Chelani
-**Institution & Roll Identifier:** VIT Bhopal University | <ROLL NUMBER>
-**GitHub Repository Link:** <REPO URL>
-**Target Commit Hash:** <SHA>
+Candidate Name: Harsh Chelani
+Institution & Roll Identifier: Vellore Institute of Technology, Bhopal | 23BCE10828
+GitHub Repository Link: (https://github.com/harshchelani08/yubi-challenge)
+Target Commit Hash: <SHA>
 
 ## 1. Problem Definition
 Price fixed-rate bonds deterministically and at high throughput from term-sheet conventions (day counts, schedules, business-day rules), market data (discount curve) and quotes (yield or price), returning risk measures and a demand-elasticity view for quoting.
@@ -49,6 +49,6 @@ Ranges are two runs. Multi-thread scaling is implemented and determinism-tested 
 ## 8. AI Assistance Audit Log
 Tools: Claude (Sonnet 5.5, claude.ai) wrote the first draft of code, tests and docs; compiler and test suite verified it.
 Flaws found:
-1. **Solver non-convergence.** First yield solver used Newton on raw price. For a 28-year monthly bond (336 flows) it makes only ~1/t progress per step, ran out of 200 iterations and silently returned an unconverged yield; the fuzz test exposed a repriced value of 1e108. Diagnosis: price is ~exp(-t·ln(1+x)), badly curved in x. Fix: Newton on `ln P`, bracket fallback, and a hard error if it fails to converge.
-2. **Over-wide bracket.** Accepted clean prices of 1e9 by returning yields of −80%. Fix: explicit supported yield range with rejection tests.
+1. Solver non-convergence. First yield solver used Newton on raw price. For a 28-year monthly bond (336 flows) it makes only ~1/t progress per step, ran out of 200 iterations and silently returned an unconverged yield; the fuzz test exposed a repriced value of 1e108. Diagnosis: price is ~exp(-t·ln(1+x)), badly curved in x. Fix: Newton on `ln P`, bracket fallback, and a hard error if it fails to converge.
+2. Over-wide bracket. Accepted clean prices of 1e9 by returning yields of −80%. Fix: explicit supported yield range with rejection tests.
 3. Test mistakes also caught: a noise test with too narrow a price range, and a "nan" substring check that matched an echoed input.
